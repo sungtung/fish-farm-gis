@@ -1,5 +1,5 @@
-# Fish Farm GIS & Tracker Blueprint v2.5
-# Allow partial/incomplete form entries across farmer and pond forms (no blocking required fields)
+# Fish Farm GIS & Tracker Blueprint v2.5.1
+# Toolbar "+ เพิ่มเกษตรกรรายใหม่", multi-pond list inside farmer modal, and save-and-add-another pond button
 databases:
   - name: fish-farm-db
     databaseName: fishfarm
@@ -20,4 +20,4 @@ services:
           name: fish-farm-db
           property: connectionString
       - key: APP_VERSION
-        value: "2.5.0"
+        value: "2.5.1"

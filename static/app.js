@@ -420,6 +420,11 @@ function checkAdminThenOpenPond() {
 function checkAdminThenOpenFarmer() {
   openFarmerModal();
 }
+
+function openAddFarmerDirectly() {
+  openFarmerModal();
+  showAddFarmerForm();
+}
 // =========================================================================
 
 // Fish Farm GIS & Tracker Frontend Logic (Province-Scoped Version)
@@ -2612,18 +2617,40 @@ async function savePond(e) {
       }
     }
 
-    closePondModal();
     clearPondDraft();
     if (tempPickMarker) map.removeLayer(tempPickMarker);
-    showToast('✅ บันทึกข้อมูลและพิกัดบ่อเลี้ยงปลาเรียบร้อยแล้ว!', 'success');
     await Promise.all([loadPonds(), loadFarmers(), loadStats()]);
+
+    if (window._addAnotherPondForSameFarmer) {
+      window._addAnotherPondForSameFarmer = false;
+      const targetFarmerId = result.farmer_id || selectedFarmerId;
+      showToast('✅ บันทึกบ่อนี้เรียบร้อย! กรอกบ่อ/พิกัดถัดไปของเกษตรกรคนนี้ได้เลย', 'success');
+      if (targetFarmerId) {
+        openPondModalForFarmer(targetFarmerId);
+      } else {
+        openPondModal();
+      }
+      return;
+    }
+
+    closePondModal();
+    showToast('✅ บันทึกข้อมูลและพิกัดบ่อเลี้ยงปลาเรียบร้อยแล้ว!', 'success');
   } catch (err) {
+    window._addAnotherPondForSameFarmer = false;
     alert('ข้อผิดพลาด: ' + err.message);
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = origBtnHtml;
     }
+  }
+}
+
+function savePondAndAddAnother() {
+  window._addAnotherPondForSameFarmer = true;
+  const form = document.getElementById('pondForm');
+  if (form) {
+    form.requestSubmit();
   }
 }
 
@@ -3118,6 +3145,8 @@ function resetFarmerForm() {
   const provEl = document.getElementById('farmerProvince');
   if (provEl) provEl.value = prov;
   populateDistrictSelect('farmer', activeDistrict || '', '', prov);
+  const pondsSection = document.getElementById('farmerExistingPondsSection');
+  if (pondsSection) pondsSection.classList.add('hidden');
   const scopeText = activeDistrict ? `อ.${activeDistrict} จ.${prov}` : `จ.${prov}`;
   document.getElementById('farmerFormTitle').innerHTML = `<i class="fa-solid fa-user-plus text-sky-600"></i> เพิ่มเกษตรกรรายใหม่ (พื้นที่ ${scopeText})`;
 }
@@ -3238,8 +3267,49 @@ function editFarmer(farmerId) {
   document.getElementById('farmerNotes').value = f.notes || '';
 
   document.getElementById('farmerFormTitle').innerHTML = `<i class="fa-solid fa-user-pen text-sky-600"></i> แก้ไขข้อมูลเกษตรกร: ${f.name}`;
+  renderFarmerExistingPonds(f.id);
   const nameInp = document.getElementById('farmerName');
   if (nameInp) nameInp.focus();
+}
+
+function renderFarmerExistingPonds(farmerId) {
+  const section = document.getElementById('farmerExistingPondsSection');
+  const listEl = document.getElementById('farmerExistingPondsList');
+  const countEl = document.getElementById('farmerFormPondCount');
+  if (!section || !listEl) return;
+
+  const farmerPonds = allPonds.filter(p => p.farmer_id === farmerId);
+  if (countEl) countEl.textContent = farmerPonds.length;
+  section.classList.remove('hidden');
+
+  if (farmerPonds.length === 0) {
+    listEl.innerHTML = `<div class="text-[11px] text-amber-800/80 bg-white/80 p-2.5 rounded-lg border border-amber-200 text-center">ยังไม่มีบ่อเลี้ยงปลาสำหรับเกษตรกรรายนี้ — กดปุ่ม "+ เพิ่มบ่อ &amp; พิกัดใหม่ของคนนี้" ด้านบนขวาได้เลย</div>`;
+    return;
+  }
+
+  listEl.innerHTML = '';
+  farmerPonds.forEach((p, idx) => {
+    const coordText = hasValidCoords(p)
+      ? `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`
+      : 'ยังไม่ระบุพิกัด GPS';
+    const item = document.createElement('div');
+    item.className = 'bg-white p-2 rounded-lg border border-amber-200 flex items-center justify-between gap-2 text-xs shadow-sm';
+    item.innerHTML = `
+      <div class="min-w-0 flex-1">
+        <div class="font-bold text-slate-800 truncate">บ่อที่ ${idx + 1}: ${p.name}</div>
+        <div class="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2">
+          <span>🐟 ${p.fish_species || '-'}</span>
+          <span>• ${p.pond_type || 'บ่อดิน'}</span>
+          <span>• ${p.area_rai} ไร่ ${p.area_ngan} งาน</span>
+          <span class="font-mono text-sky-700">📍 ${coordText}</span>
+        </div>
+      </div>
+      <button type="button" onclick="closeFarmerModal(); editPond(${p.id})" class="px-2.5 py-1 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-800 rounded-lg text-[11px] font-semibold shrink-0 transition">
+        <i class="fa-solid fa-pen-to-square"></i> แก้ไข / ปักหมุด
+      </button>
+    `;
+    listEl.appendChild(item);
+  });
 }
 
 async function saveFarmer(e) {

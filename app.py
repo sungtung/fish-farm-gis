@@ -1240,7 +1240,7 @@ def create_pond(
         db.add(pond)
         db.commit()
         db.refresh(pond)
-        return {"status": "success", "id": pond.id, "message": "บันทึกพิกัดและข้อมูลบ่อปลาสำเร็จ"}
+        return {"status": "success", "id": pond.id, "farmer_id": pond.farmer_id, "message": "บันทึกพิกัดและข้อมูลบ่อปลาสำเร็จ"}
     except Exception as e:
         db.rollback()
         err_msg = str(e)
@@ -1268,7 +1268,7 @@ def create_pond(
                 db.add(pond)
                 db.commit()
                 db.refresh(pond)
-                return {"status": "success", "id": pond.id, "message": "บันทึกพิกัดและข้อมูลบ่อปลาสำเร็จ"}
+                return {"status": "success", "id": pond.id, "farmer_id": pond.farmer_id, "message": "บันทึกพิกัดและข้อมูลบ่อปลาสำเร็จ"}
             except Exception as retry_e:
                 db.rollback()
                 raise HTTPException(status_code=500, detail=f"เกิดข้อผิดพลาดในการบันทึกบ่อปลา: {str(retry_e)}")
@@ -1322,7 +1322,7 @@ def update_pond(
     pond.status = (status or "").strip() or "กำลังเลี้ยง"
     pond.notes = notes
     db.commit()
-    return {"status": "success", "message": "อัปเดตข้อมูลและพิกัดบ่อปลาเรียบร้อย"}
+    return {"status": "success", "id": pond.id, "farmer_id": pond.farmer_id, "message": "อัปเดตข้อมูลและพิกัดบ่อปลาเรียบร้อย"}
 
 
 @app.delete("/api/ponds/{pond_id}")
