@@ -507,12 +507,18 @@ const MAE_HONG_SON_DISTRICT_OFFICES = {
 function initFormDraftAutoSave() {
   const farmerInputs = [
     'farmerName', 'farmerCitizenId', 'farmerPhone', 'farmerBirthDate',
-    'farmerAddress', 'farmerSubdistrict', 'farmerDistrict', 'farmerNotes'
+    'farmerBirthDay', 'farmerBirthMonth', 'farmerBirthYearBE',
+    'farmerAddress', 'farmerSubdistrict', 'farmerDistrict', 'farmerProvince', 'farmerNotes'
   ];
   farmerInputs.forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       el.addEventListener('input', () => {
+        if (!document.getElementById('farmerId').value) {
+          saveFarmerDraft();
+        }
+      });
+      el.addEventListener('change', () => {
         if (!document.getElementById('farmerId').value) {
           saveFarmerDraft();
         }
@@ -554,7 +560,7 @@ function saveFarmerDraft() {
     notes: document.getElementById('farmerNotes')?.value || '',
     timestamp: Date.now()
   };
-  if (draft.name.trim() || draft.citizen_id.trim() || draft.phone.trim() || draft.address.trim()) {
+  if (draft.name.trim() || draft.citizen_id.trim() || draft.phone.trim() || draft.address.trim() || draft.birth_date || draft.district || draft.subdistrict || draft.notes.trim()) {
     localStorage.setItem('fishfarm_farmer_draft', JSON.stringify(draft));
     const notice = document.getElementById('farmerDraftNotice');
     if (notice) notice.classList.remove('hidden');
@@ -1215,11 +1221,23 @@ async function loadPonds() {
 }
 
 // 3. Render Ponds on Map & List
+function hasValidCoords(p) {
+  return Boolean(
+    p &&
+    typeof p.latitude === 'number' &&
+    typeof p.longitude === 'number' &&
+    !isNaN(p.latitude) &&
+    !isNaN(p.longitude) &&
+    !(p.latitude === 0 && p.longitude === 0)
+  );
+}
+
 function renderPonds(ponds) {
   markersGroup.clearLayers();
   const listContainer = document.getElementById('pondCardsList');
   document.getElementById('pondListCount').textContent = ponds.length;
-  document.getElementById('mapPondCount').textContent = `${ponds.length} จุด (${activeProvince || 'ทุกจังหวัด'})`;
+  const pinnedCount = ponds.filter(hasValidCoords).length;
+  document.getElementById('mapPondCount').textContent = `${pinnedCount} จุด (${activeProvince || 'ทุกจังหวัด'})`;
 
   if (!ponds || ponds.length === 0) {
     listContainer.innerHTML = `
@@ -1237,12 +1255,14 @@ function renderPonds(ponds) {
   const bounds = [];
 
   ponds.forEach(p => {
-    // Add Marker on Map
-    const marker = createPondMarker(p);
-    markersGroup.addLayer(marker);
-    bounds.push([p.latitude, p.longitude]);
+    let marker = null;
+    if (hasValidCoords(p)) {
+      marker = createPondMarker(p);
+      markersGroup.addLayer(marker);
+      bounds.push([p.latitude, p.longitude]);
+    }
 
-    // Create Card in Right Column
+    // Create Card in Right Column (always show even if coordinates are not set yet)
     const card = createPondCard(p, marker);
     listContainer.appendChild(card);
   });
@@ -1434,29 +1454,40 @@ function createPondCard(p, marker) {
           <span class="truncate text-slate-700 font-medium text-[11px]">
             <i class="fa-solid fa-user text-slate-400 mr-1 text-[10px]"></i>${p.farmer_name}
           </span>
-          ${currentUserLocation ? `
+          ${currentUserLocation && hasValidCoords(p) ? `
             <span class="px-1.5 py-0.2 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-bold text-[10px] inline-flex items-center gap-1 shrink-0">
               <i class="fa-solid fa-route text-blue-500"></i> ${formatDistance(getDistanceMeters(currentUserLocation.lat, currentUserLocation.lng, p.latitude, p.longitude))}
             </span>
+          ` : (!hasValidCoords(p) ? `
+            <span class="px-1.5 py-0.2 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold text-[10px] inline-flex items-center gap-1 shrink-0">
+              <i class="fa-solid fa-location-crosshairs text-amber-500"></i> ยังไม่ระบุพิกัด
+            </span>
           ` : `
             <span class="text-[10px] text-slate-400 shrink-0"><i class="fa-solid fa-location-dot mr-0.5"></i>จ.${p.farmer_province || 'แม่ฮ่องสอน'}</span>
-          `}
+          `)}
         </div>
 
         <!-- Row 4: Compact Action Bar (All in 1 clean line) -->
         <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-1 text-[11px]" onclick="event.stopPropagation()">
           <div class="flex items-center gap-1 min-w-0 flex-1">
-            <!-- Direct Google Maps Navigation Button Using User's Selected Origin -->
-            <button type="button" onclick="openGoogleNavigation(${p.latitude}, ${p.longitude}); event.stopPropagation();" class="inline-flex items-center gap-1 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-800 font-bold rounded-lg shadow-sm transition whitespace-nowrap text-[10px] sm:text-[11px] cursor-pointer" title="เปิด Google Maps นำทางจากพิกัดตำแหน่งของคุณ">
-              <i class="fa-solid fa-diamond-turn-right text-sky-600"></i>
-              <span>นำทาง GPS</span>
-            </button>
+            ${hasValidCoords(p) ? `
+              <!-- Direct Google Maps Navigation Button Using User's Selected Origin -->
+              <button type="button" onclick="openGoogleNavigation(${p.latitude}, ${p.longitude}); event.stopPropagation();" class="inline-flex items-center gap-1 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 border border-sky-300 text-sky-800 font-bold rounded-lg shadow-sm transition whitespace-nowrap text-[10px] sm:text-[11px] cursor-pointer" title="เปิด Google Maps นำทางจากพิกัดตำแหน่งของคุณ">
+                <i class="fa-solid fa-diamond-turn-right text-sky-600"></i>
+                <span>นำทาง GPS</span>
+              </button>
 
-            <!-- Street View Button -->
-            <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.latitude},${p.longitude}" target="_blank" class="inline-flex items-center gap-1 px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold rounded-lg shadow-sm transition whitespace-nowrap text-[10px] sm:text-[11px]" title="ดู Google Street View 360 องศา">
-              <i class="fa-solid fa-street-view text-amber-600"></i>
-              <span>สตรีทวิว</span>
-            </a>
+              <!-- Street View Button -->
+              <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.latitude},${p.longitude}" target="_blank" class="inline-flex items-center gap-1 px-2 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold rounded-lg shadow-sm transition whitespace-nowrap text-[10px] sm:text-[11px]" title="ดู Google Street View 360 องศา">
+                <i class="fa-solid fa-street-view text-amber-600"></i>
+                <span>สตรีทวิว</span>
+              </a>
+            ` : `
+              <button type="button" onclick="editPond(${p.id}); event.stopPropagation();" class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-800 font-bold rounded-lg shadow-sm transition whitespace-nowrap text-[10px] sm:text-[11px] cursor-pointer" title="เพิ่มพิกัด GPS ให้บ่อนี้">
+                <i class="fa-solid fa-map-pin text-amber-600"></i>
+                <span>ปักหมุดพิกัด</span>
+              </button>
+            `}
 
             <!-- Media Button -->
             <button type="button" onclick="openMediaModal(${p.id}); event.stopPropagation();" class="inline-flex items-center gap-1 px-2 py-1 bg-teal-50 hover:bg-teal-100 border border-teal-300 text-teal-800 font-semibold rounded-lg shadow-sm transition whitespace-nowrap text-[10px] sm:text-[11px] cursor-pointer" title="ดูรูปภาพและเอกสาร">
@@ -1479,10 +1510,14 @@ function createPondCard(p, marker) {
     </div>
   `;
 
-  // Click card to zoom map & open popup
+  // Click card to zoom map & open popup (or open edit modal if no coordinates yet)
   card.addEventListener('click', () => {
-    map.flyTo([p.latitude, p.longitude], 16, { animate: true, duration: 1.2 });
-    marker.openPopup();
+    if (marker && hasValidCoords(p)) {
+      map.flyTo([p.latitude, p.longitude], 16, { animate: true, duration: 1.2 });
+      marker.openPopup();
+    } else {
+      editPond(p.id);
+    }
   });
 
   return card;
@@ -1625,6 +1660,7 @@ function getNearestPond(userLat, userLng) {
   let minDistance = Infinity;
 
   allPonds.forEach(p => {
+    if (!hasValidCoords(p)) return;
     const d = getDistanceMeters(userLat, userLng, p.latitude, p.longitude);
     if (d < minDistance) {
       minDistance = d;
@@ -2299,14 +2335,6 @@ function openPondModal() {
   document.getElementById('pondWaterSource').value = 'คลองชลประทาน';
   document.getElementById('pondStatus').value = 'กำลังเลี้ยง';
 
-  // Check if we have farmers in active province
-  if (allFarmers.length === 0) {
-    if (confirm(`ยังไม่มีรายชื่อเกษตรกรใน จ.${activeProvince || 'นี้'}\nต้องการเพิ่มเกษตรกรรายใหม่ก่อนหรือไม่?`)) {
-      openFarmerModal();
-      return;
-    }
-  }
-
   const curFarmer = document.getElementById('pondFarmerId').value;
   handlePondFarmerChange(curFarmer);
 
@@ -2443,8 +2471,13 @@ function editPond(pondId) {
     document.getElementById('pondType').value = p.pond_type || 'บ่อดิน';
   }
 
-  document.getElementById('pondLat').value = p.latitude;
-  document.getElementById('pondLng').value = p.longitude;
+  if (hasValidCoords(p)) {
+    document.getElementById('pondLat').value = p.latitude;
+    document.getElementById('pondLng').value = p.longitude;
+  } else {
+    document.getElementById('pondLat').value = '';
+    document.getElementById('pondLng').value = '';
+  }
   document.getElementById('pondRai').value = p.area_rai;
   document.getElementById('pondNgan').value = p.area_ngan;
   document.getElementById('pondSqwa').value = p.area_sqwa;
@@ -2459,7 +2492,11 @@ function editPond(pondId) {
   document.getElementById('pondStatus').value = p.status;
   document.getElementById('pondNotes').value = p.notes || '';
 
-  setTempPickMarker(p.latitude, p.longitude);
+  if (hasValidCoords(p)) {
+    setTempPickMarker(p.latitude, p.longitude);
+  } else {
+    removeTempPickMarker();
+  }
   document.getElementById('pondModal').classList.remove('hidden');
 }
 
@@ -2492,13 +2529,17 @@ async function savePond(e) {
   const pondId = document.getElementById('pondId').value;
   const formData = new FormData();
 
-  const selectedFarmerId = document.getElementById('pondFarmerId').value;
+  const selectedFarmerId = document.getElementById('pondFarmerId').value || '';
+  const speciesVal = (document.getElementById('pondSpecies').value || '').trim() || 'ไม่ระบุ';
+  const pondNameVal = (document.getElementById('pondName').value || '').trim() || `บ่อเลี้ยงปลา (${speciesVal})`;
+  const latVal = (document.getElementById('pondLat').value || '').trim();
+  const lngVal = (document.getElementById('pondLng').value || '').trim();
 
   formData.append('farmer_id', selectedFarmerId);
-  formData.append('name', document.getElementById('pondName').value);
-  formData.append('fish_species', document.getElementById('pondSpecies').value);
-  formData.append('latitude', document.getElementById('pondLat').value);
-  formData.append('longitude', document.getElementById('pondLng').value);
+  formData.append('name', pondNameVal);
+  formData.append('fish_species', speciesVal);
+  formData.append('latitude', latVal);
+  formData.append('longitude', lngVal);
   formData.append('area_rai', document.getElementById('pondRai').value || 0);
   formData.append('area_ngan', document.getElementById('pondNgan').value || 0);
   formData.append('area_sqwa', document.getElementById('pondSqwa').value || 0);
@@ -2508,7 +2549,7 @@ async function savePond(e) {
   formData.append('stock_date', document.getElementById('pondStockDate').value || '');
   formData.append('harvest_date', document.getElementById('pondHarvestDate').value || '');
   formData.append('water_source', document.getElementById('pondWaterSource').value || '');
-  formData.append('status', document.getElementById('pondStatus').value);
+  formData.append('status', document.getElementById('pondStatus').value || 'กำลังเลี้ยง');
   formData.append('notes', document.getElementById('pondNotes').value || '');
 
   const submitBtn = document.querySelector('#pondForm button[type="submit"]');
@@ -2532,7 +2573,7 @@ async function savePond(e) {
     const result = await res.json();
     if (!res.ok) throw new Error(result.detail || 'เกิดข้อผิดพลาดในการบันทึกบ่อปลา');
 
-    // Auto-update farmer profile if modified directly in pond modal
+    // Auto-update farmer profile if modified directly in pond modal (allows clearing fields too)
     const currentFarmer = allFarmers.find(f => f.id == selectedFarmerId);
     if (selectedFarmerId && currentFarmer) {
       const fCitizen = (document.getElementById('pondFarmerCitizenId') ? document.getElementById('pondFarmerCitizenId').value.trim() : '');
@@ -2542,21 +2583,21 @@ async function savePond(e) {
       const fDistrict = (document.getElementById('pondFarmerDistrict') ? document.getElementById('pondFarmerDistrict').value.trim() : '');
       const fSubdist = (document.getElementById('pondFarmerSubdistrict') ? document.getElementById('pondFarmerSubdistrict').value.trim() : '');
 
-      if (fCitizen !== (currentFarmer.citizen_id || '') ||
-          (fPhone && fPhone !== (currentFarmer.phone || '')) ||
+      if (fCitizen !== formatCitizenId(currentFarmer.citizen_id || '') ||
+          fPhone !== formatPhoneNumber(currentFarmer.phone || '') ||
           fBirth !== (currentFarmer.birth_date || '') ||
-          (fAddress && fAddress !== (currentFarmer.address || '')) ||
-          (fDistrict && fDistrict !== (currentFarmer.district || '')) ||
-          (fSubdist && fSubdist !== (currentFarmer.subdistrict || ''))) {
+          fAddress !== (currentFarmer.address || '') ||
+          fDistrict !== (currentFarmer.district || '') ||
+          fSubdist !== (currentFarmer.subdistrict || '')) {
         try {
           const fData = new FormData();
           fData.append('name', currentFarmer.name);
           fData.append('citizen_id', fCitizen);
-          fData.append('phone', fPhone || currentFarmer.phone || '');
+          fData.append('phone', fPhone);
           fData.append('birth_date', fBirth);
-          fData.append('address', fAddress || currentFarmer.address || '');
-          fData.append('subdistrict', fSubdist || currentFarmer.subdistrict || '');
-          fData.append('district', fDistrict || currentFarmer.district || '');
+          fData.append('address', fAddress);
+          fData.append('subdistrict', fSubdist);
+          fData.append('district', fDistrict);
           fData.append('province', currentFarmer.province || activeProvince || 'แม่ฮ่องสอน');
           fData.append('notes', currentFarmer.notes || '');
 
@@ -2800,10 +2841,15 @@ function syncThaiBirthDate(prefix) {
   const month = mEl.value;
   const yearBE = yEl.value;
 
-  if (day && month && yearBE) {
+  if (yearBE) {
     const yearAD = parseInt(yearBE, 10) - 543;
-    const isoDate = `${yearAD}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    hiddenEl.value = isoDate;
+    if (day && month) {
+      hiddenEl.value = `${yearAD}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    } else if (month) {
+      hiddenEl.value = `${yearAD}-${String(month).padStart(2, '0')}`;
+    } else {
+      hiddenEl.value = `${yearAD}`;
+    }
   } else {
     hiddenEl.value = '';
   }
@@ -2824,21 +2870,23 @@ function setThaiBirthDate(prefix, isoDateStr) {
 
   hiddenEl.value = isoDateStr || '';
 
-  if (!isoDateStr) {
-    dEl.value = '';
-    mEl.value = '';
-    yEl.value = '';
-  } else {
-    const parts = isoDateStr.split('-');
-    if (parts.length === 3) {
-      const yearAD = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10);
-      const day = parseInt(parts[2], 10);
-      const yearBE = yearAD + 543;
+  dEl.value = '';
+  mEl.value = '';
+  yEl.value = '';
 
-      dEl.value = String(day);
-      mEl.value = String(month);
-      yEl.value = String(yearBE);
+  if (isoDateStr) {
+    const parts = String(isoDateStr).split('-');
+    if (parts.length >= 1 && parts[0]) {
+      const yearAD = parseInt(parts[0], 10);
+      if (!isNaN(yearAD)) yEl.value = String(yearAD + 543);
+    }
+    if (parts.length >= 2 && parts[1]) {
+      const month = parseInt(parts[1], 10);
+      if (!isNaN(month)) mEl.value = String(month);
+    }
+    if (parts.length === 3 && parts[2]) {
+      const day = parseInt(parts[2], 10);
+      if (!isNaN(day)) dEl.value = String(day);
     }
   }
 
@@ -2851,7 +2899,17 @@ function setThaiBirthDate(prefix, isoDateStr) {
 
 function formatThaiDate(isoDateStr) {
   if (!isoDateStr) return '-';
-  const parts = isoDateStr.split('-');
+  const parts = String(isoDateStr).split('-');
+  if (parts.length === 1) {
+    const yearAD = parseInt(parts[0], 10);
+    return isNaN(yearAD) ? isoDateStr : `พ.ศ. ${yearAD + 543}`;
+  }
+  if (parts.length === 2) {
+    const yearAD = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10);
+    if (isNaN(yearAD) || isNaN(month) || month < 1 || month > 12) return isoDateStr;
+    return `${THAI_MONTHS_SHORT[month - 1]} ${yearAD + 543}`;
+  }
   if (parts.length !== 3) return isoDateStr;
   const yearAD = parseInt(parts[0], 10);
   const month = parseInt(parts[1], 10);
@@ -2960,10 +3018,27 @@ function onFarmerProvinceSelectChange(prefix) {
 // 7. Farmer Modal & CRUD
 function calculateExactAge(birthDateStr) {
   if (!birthDateStr) return '';
-  const birthDate = new Date(birthDateStr);
+  const str = String(birthDateStr).trim();
+  const parts = str.split('-');
+  const today = new Date();
+
+  if (parts.length === 1 && /^\d{4}$/.test(parts[0])) {
+    const yearAD = parseInt(parts[0], 10);
+    const approxYears = today.getFullYear() - yearAD;
+    return approxYears >= 0 ? `ประมาณ ${approxYears} ปี` : 'ยังไม่ถึงปีเกิด';
+  }
+  if (parts.length === 2 && /^\d{4}$/.test(parts[0])) {
+    const yearAD = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10) - 1;
+    let years = today.getFullYear() - yearAD;
+    let months = today.getMonth() - month;
+    if (months < 0) { years--; months += 12; }
+    return years >= 0 ? `ประมาณ ${years} ปี ${months} เดือน` : 'ยังไม่ถึงเดือนเกิด';
+  }
+
+  const birthDate = new Date(str);
   if (isNaN(birthDate.getTime())) return '';
 
-  const today = new Date();
   if (birthDate > today) return 'ยังไม่ถึงวันเกิด';
 
   let years = today.getFullYear() - birthDate.getFullYear();
@@ -3126,9 +3201,11 @@ function filterFarmerTable(query) {
   }
   const filtered = allFarmers.filter(f => {
     const fullAddr = [f.address, f.subdistrict, f.district, f.province].join(' ');
+    const cleanQ = q.replace(/-/g, '');
+    const cleanPhone = (f.phone || '').replace(/-/g, '');
     return (f.name && f.name.toLowerCase().includes(q)) ||
            (f.citizen_id && f.citizen_id.toLowerCase().includes(q)) ||
-           (f.phone && f.phone.includes(q)) ||
+           (f.phone && (f.phone.includes(q) || (cleanQ && cleanPhone.includes(cleanQ)))) ||
            (fullAddr && fullAddr.toLowerCase().includes(q));
   });
   renderFarmerTable(filtered);
@@ -3170,19 +3247,20 @@ async function saveFarmer(e) {
   const farmerId = document.getElementById('farmerId').value;
   const formData = new FormData();
 
-  const enteredProvince = document.getElementById('farmerProvince').value.trim();
+  const enteredProvince = (document.getElementById('farmerProvince').value || '').trim() || activeProvince || 'แม่ฮ่องสอน';
+  const enteredName = (document.getElementById('farmerName').value || '').trim() || 'ไม่ระบุชื่อเกษตรกร';
 
-  formData.append('name', document.getElementById('farmerName').value);
-  formData.append('citizen_id', document.getElementById('farmerCitizenId').value);
-  formData.append('phone', document.getElementById('farmerPhone').value);
+  formData.append('name', enteredName);
+  formData.append('citizen_id', document.getElementById('farmerCitizenId').value || '');
+  formData.append('phone', document.getElementById('farmerPhone').value || '');
   if (document.getElementById('farmerBirthDate')) {
     formData.append('birth_date', document.getElementById('farmerBirthDate').value || '');
   }
-  formData.append('address', document.getElementById('farmerAddress').value);
-  formData.append('subdistrict', document.getElementById('farmerSubdistrict').value);
-  formData.append('district', document.getElementById('farmerDistrict').value);
+  formData.append('address', document.getElementById('farmerAddress').value || '');
+  formData.append('subdistrict', document.getElementById('farmerSubdistrict').value || '');
+  formData.append('district', document.getElementById('farmerDistrict').value || '');
   formData.append('province', enteredProvince);
-  formData.append('notes', document.getElementById('farmerNotes').value);
+  formData.append('notes', document.getElementById('farmerNotes').value || '');
 
   const submitBtn = document.querySelector('#farmerForm button[type="submit"]');
   let origBtnHtml = '';
@@ -3202,21 +3280,21 @@ async function saveFarmer(e) {
 
     clearFarmerDraft();
     hideFarmerForm();
-    showToast(`✅ บันทึกข้อมูลเกษตรกร "${result.name || ''}" เรียบร้อยแล้ว!`, 'success');
+    showToast(`✅ บันทึกข้อมูลเกษตรกร "${result.name || enteredName}" เรียบร้อยแล้ว!`, 'success');
     await Promise.all([loadFarmers(), loadStats()]);
     renderFarmerTable();
 
     if (window._autoGoToPin) {
       window._autoGoToPin = false;
       closeFarmerModal();
-      openPondModalForFarmer(result.id);
+      openPondModalForFarmer(result.id || farmerId);
       return;
     }
 
-    const goToPin = confirm(`บันทึกข้อมูลเกษตรกร "${result.name}" เรียบร้อย!\n\nต้องการไป "ลงพิกัดบ่อเลี้ยงปลา" ของ ${result.name} บนแผนที่ต่อเลยทันทีหรือไม่?`);
+    const goToPin = confirm(`บันทึกข้อมูลเกษตรกร "${result.name || enteredName}" เรียบร้อย!\n\nต้องการไป "ลงพิกัดบ่อเลี้ยงปลา" ของ ${result.name || enteredName} บนแผนที่ต่อเลยทันทีหรือไม่?`);
     if (goToPin) {
       closeFarmerModal();
-      openPondModalForFarmer(result.id);
+      openPondModalForFarmer(result.id || farmerId);
     }
   } catch (err) {
     alert('ข้อผิดพลาด: ' + err.message);
@@ -3231,7 +3309,7 @@ async function saveFarmer(e) {
 function saveFarmerAndGoToPin() {
   window._autoGoToPin = true;
   const form = document.getElementById('farmerForm');
-  if (form.reportValidity()) {
+  if (form) {
     form.requestSubmit();
   }
 }

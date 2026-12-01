@@ -1,5 +1,5 @@
-# Fish Farm GIS & Tracker Blueprint v2.4.1
-# Thai BE month selector, phone formatter 08-XXXX-XXXX / 09-XXXX-XXXX, cascading district dropdowns, fast saving
+# Fish Farm GIS & Tracker Blueprint v2.5
+# Allow partial/incomplete form entries across farmer and pond forms (no blocking required fields)
 databases:
   - name: fish-farm-db
     databaseName: fishfarm
@@ -20,4 +20,4 @@ services:
           name: fish-farm-db
           property: connectionString
       - key: APP_VERSION
-        value: "2.4.0"
+        value: "2.5.0"

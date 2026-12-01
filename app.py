@@ -924,10 +924,50 @@ async def upload_farmer_photo(farmer_id: int, file: UploadFile = File(...), db: 
     db.commit()
     return {"status": "success", "photo_url": farmer.photo_url}
 
+def _safe_float(val, default=0.0):
+    try:
+        if val is None or str(val).strip() == "":
+            return default
+        return float(val)
+    except (ValueError, TypeError):
+        return default
+
+
+def _safe_int(val, default=0):
+    try:
+        if val is None or str(val).strip() == "":
+            return default
+        return int(float(val))
+    except (ValueError, TypeError):
+        return default
+
+
+def _resolve_farmer_id(db: Session, farmer_id_raw: str) -> int:
+    fid = _safe_int(farmer_id_raw, 0)
+    if fid > 0:
+        existing = db.query(Farmer).filter(Farmer.id == fid).first()
+        if existing:
+            return existing.id
+    placeholder = db.query(Farmer).filter(Farmer.name == "ไม่ระบุชื่อเกษตรกร").first()
+    if placeholder:
+        return placeholder.id
+    cfg = load_config()
+    placeholder = Farmer(
+        name="ไม่ระบุชื่อเกษตรกร",
+        phone="",
+        province=cfg.get("default_province", "แม่ฮ่องสอน"),
+        notes="สร้างอัตโนมัติสำหรับบ่อที่ยังไม่ระบุเจ้าของ"
+    )
+    db.add(placeholder)
+    db.commit()
+    db.refresh(placeholder)
+    return placeholder.id
+
+
 @app.post("/api/farmers")
 def create_farmer(
     citizen_id: str = Form(""),
-    name: str = Form(...),
+    name: str = Form(""),
     phone: str = Form(""),
     birth_date: str = Form(""),
     address: str = Form(""),
@@ -938,10 +978,11 @@ def create_farmer(
     db: Session = Depends(get_db),
     admin_ok: bool = Depends(verify_admin)
 ):
+    clean_name = (name or "").strip() or "ไม่ระบุชื่อเกษตรกร"
     try:
         farmer = Farmer(
             citizen_id=citizen_id,
-            name=name,
+            name=clean_name,
             phone=phone,
             birth_date=birth_date,
             address=address,
@@ -962,7 +1003,7 @@ def create_farmer(
                 fix_postgres_sequences()
                 farmer = Farmer(
                     citizen_id=citizen_id,
-                    name=name,
+                    name=clean_name,
                     phone=phone,
                     birth_date=birth_date,
                     address=address,
@@ -985,7 +1026,7 @@ def create_farmer(
 def update_farmer(
     farmer_id: int,
     citizen_id: str = Form(""),
-    name: str = Form(...),
+    name: str = Form(""),
     phone: str = Form(""),
     birth_date: str = Form(""),
     address: str = Form(""),
@@ -1000,8 +1041,9 @@ def update_farmer(
     if not farmer:
         raise HTTPException(status_code=404, detail="ไม่พบข้อมูลเกษตรกร")
     
+    clean_name = (name or "").strip() or farmer.name or "ไม่ระบุชื่อเกษตรกร"
     farmer.citizen_id = citizen_id
-    farmer.name = name
+    farmer.name = clean_name
     farmer.phone = phone
     farmer.birth_date = birth_date
     farmer.address = address
@@ -1010,7 +1052,7 @@ def update_farmer(
     farmer.province = province
     farmer.notes = notes
     db.commit()
-    return {"status": "success", "message": "แก้ไขข้อมูลเกษตรกรเรียบร้อย"}
+    return {"status": "success", "id": farmer.id, "name": farmer.name, "message": "แก้ไขข้อมูลเกษตรกรเรียบร้อย"}
 
 
 @app.delete("/api/farmers/{farmer_id}")
@@ -1144,17 +1186,17 @@ def get_pond(pond_id: int, db: Session = Depends(get_db)):
 
 @app.post("/api/ponds")
 def create_pond(
-    farmer_id: int = Form(...),
-    name: str = Form(...),
-    latitude: float = Form(...),
-    longitude: float = Form(...),
-    area_rai: float = Form(0.0),
-    area_ngan: float = Form(0.0),
-    area_sqwa: float = Form(0.0),
+    farmer_id: str = Form(""),
+    name: str = Form(""),
+    latitude: str = Form(""),
+    longitude: str = Form(""),
+    area_rai: str = Form("0"),
+    area_ngan: str = Form("0"),
+    area_sqwa: str = Form("0"),
     pond_type: str = Form("บ่อดิน"),
-    depth_meters: float = Form(1.5),
+    depth_meters: str = Form("1.5"),
     fish_species: str = Form("ปลานิล"),
-    stock_count: int = Form(0),
+    stock_count: str = Form("0"),
     stock_date: str = Form(""),
     harvest_date: str = Form(""),
     water_source: str = Form("คลองชลประทาน"),
@@ -1163,27 +1205,36 @@ def create_pond(
     db: Session = Depends(get_db),
     admin_ok: bool = Depends(verify_admin)
 ):
-    farmer = db.query(Farmer).filter(Farmer.id == farmer_id).first()
-    if not farmer:
-        raise HTTPException(status_code=400, detail="ไม่พบข้อมูลเกษตรกรที่ระบุ")
+    resolved_farmer_id = _resolve_farmer_id(db, farmer_id)
+    clean_species = (fish_species or "").strip() or "ไม่ระบุ"
+    clean_name = (name or "").strip() or f"บ่อเลี้ยงปลา ({clean_species})"
+    lat_val = _safe_float(latitude, 0.0)
+    lng_val = _safe_float(longitude, 0.0)
+    rai_val = _safe_float(area_rai, 0.0)
+    ngan_val = _safe_float(area_ngan, 0.0)
+    sqwa_val = _safe_float(area_sqwa, 0.0)
+    depth_val = _safe_float(depth_meters, 1.5)
+    stock_val = _safe_int(stock_count, 0)
+    clean_pond_type = (pond_type or "").strip() or "บ่อดิน"
+    clean_status = (status or "").strip() or "กำลังเลี้ยง"
 
     try:
         pond = Pond(
-            farmer_id=farmer_id,
-            name=name,
-            latitude=latitude,
-            longitude=longitude,
-            area_rai=area_rai,
-            area_ngan=area_ngan,
-            area_sqwa=area_sqwa,
-            pond_type=pond_type,
-            depth_meters=depth_meters,
-            fish_species=fish_species,
-            stock_count=stock_count,
+            farmer_id=resolved_farmer_id,
+            name=clean_name,
+            latitude=lat_val,
+            longitude=lng_val,
+            area_rai=rai_val,
+            area_ngan=ngan_val,
+            area_sqwa=sqwa_val,
+            pond_type=clean_pond_type,
+            depth_meters=depth_val,
+            fish_species=clean_species,
+            stock_count=stock_val,
             stock_date=stock_date,
             harvest_date=harvest_date,
             water_source=water_source,
-            status=status,
+            status=clean_status,
             notes=notes
         )
         db.add(pond)
@@ -1197,21 +1248,21 @@ def create_pond(
             try:
                 fix_postgres_sequences()
                 pond = Pond(
-                    farmer_id=farmer_id,
-                    name=name,
-                    latitude=latitude,
-                    longitude=longitude,
-                    area_rai=area_rai,
-                    area_ngan=area_ngan,
-                    area_sqwa=area_sqwa,
-                    pond_type=pond_type,
-                    depth_meters=depth_meters,
-                    fish_species=fish_species,
-                    stock_count=stock_count,
+                    farmer_id=resolved_farmer_id,
+                    name=clean_name,
+                    latitude=lat_val,
+                    longitude=lng_val,
+                    area_rai=rai_val,
+                    area_ngan=ngan_val,
+                    area_sqwa=sqwa_val,
+                    pond_type=clean_pond_type,
+                    depth_meters=depth_val,
+                    fish_species=clean_species,
+                    stock_count=stock_val,
                     stock_date=stock_date,
                     harvest_date=harvest_date,
                     water_source=water_source,
-                    status=status,
+                    status=clean_status,
                     notes=notes
                 )
                 db.add(pond)
@@ -1227,17 +1278,17 @@ def create_pond(
 @app.put("/api/ponds/{pond_id}")
 def update_pond(
     pond_id: int,
-    farmer_id: int = Form(...),
-    name: str = Form(...),
-    latitude: float = Form(...),
-    longitude: float = Form(...),
-    area_rai: float = Form(0.0),
-    area_ngan: float = Form(0.0),
-    area_sqwa: float = Form(0.0),
+    farmer_id: str = Form(""),
+    name: str = Form(""),
+    latitude: str = Form(""),
+    longitude: str = Form(""),
+    area_rai: str = Form("0"),
+    area_ngan: str = Form("0"),
+    area_sqwa: str = Form("0"),
     pond_type: str = Form("บ่อดิน"),
-    depth_meters: float = Form(1.5),
+    depth_meters: str = Form("1.5"),
     fish_species: str = Form("ปลานิล"),
-    stock_count: int = Form(0),
+    stock_count: str = Form("0"),
     stock_date: str = Form(""),
     harvest_date: str = Form(""),
     water_source: str = Form("คลองชลประทาน"),
@@ -1250,21 +1301,25 @@ def update_pond(
     if not pond:
         raise HTTPException(status_code=404, detail="ไม่พบบ่อเลี้ยงปลา")
 
-    pond.farmer_id = farmer_id
-    pond.name = name
-    pond.latitude = latitude
-    pond.longitude = longitude
-    pond.area_rai = area_rai
-    pond.area_ngan = area_ngan
-    pond.area_sqwa = area_sqwa
-    pond.pond_type = pond_type
-    pond.depth_meters = depth_meters
-    pond.fish_species = fish_species
-    pond.stock_count = stock_count
+    resolved_farmer_id = _resolve_farmer_id(db, farmer_id) if (farmer_id or "").strip() else pond.farmer_id
+    clean_species = (fish_species or "").strip() or pond.fish_species or "ไม่ระบุ"
+    clean_name = (name or "").strip() or pond.name or f"บ่อเลี้ยงปลา ({clean_species})"
+
+    pond.farmer_id = resolved_farmer_id
+    pond.name = clean_name
+    pond.latitude = _safe_float(latitude, 0.0)
+    pond.longitude = _safe_float(longitude, 0.0)
+    pond.area_rai = _safe_float(area_rai, 0.0)
+    pond.area_ngan = _safe_float(area_ngan, 0.0)
+    pond.area_sqwa = _safe_float(area_sqwa, 0.0)
+    pond.pond_type = (pond_type or "").strip() or "บ่อดิน"
+    pond.depth_meters = _safe_float(depth_meters, 1.5)
+    pond.fish_species = clean_species
+    pond.stock_count = _safe_int(stock_count, 0)
     pond.stock_date = stock_date
     pond.harvest_date = harvest_date
     pond.water_source = water_source
-    pond.status = status
+    pond.status = (status or "").strip() or "กำลังเลี้ยง"
     pond.notes = notes
     db.commit()
     return {"status": "success", "message": "อัปเดตข้อมูลและพิกัดบ่อปลาเรียบร้อย"}
@@ -1488,6 +1543,7 @@ def export_csv(
     ponds = query.all()
     for p in ponds:
         farmer = p.farmer
+        has_coords = (p.latitude is not None and p.longitude is not None and not (p.latitude == 0 and p.longitude == 0))
         writer.writerow([
             p.id,
             p.name,
@@ -1495,8 +1551,8 @@ def export_csv(
             farmer.phone if farmer else "",
             farmer.province if farmer else "",
             farmer.district if farmer else "",
-            p.latitude,
-            p.longitude,
+            p.latitude if has_coords else "",
+            p.longitude if has_coords else "",
             p.area_rai,
             p.area_ngan,
             p.area_sqwa,
@@ -1507,7 +1563,7 @@ def export_csv(
             p.harvest_date,
             p.water_source,
             p.status,
-            f"https://www.google.com/maps?q={p.latitude},{p.longitude}"
+            f"https://www.google.com/maps?q={p.latitude},{p.longitude}" if has_coords else "ยังไม่ระบุพิกัด"
         ])
 
     import urllib.parse

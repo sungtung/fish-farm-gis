@@ -541,7 +541,7 @@
       </div>
 
       <!-- Modal Body (Form) -->
-      <form id="pondForm" onsubmit="savePond(event)" class="p-6 overflow-y-auto space-y-4 text-xs">
+      <form id="pondForm" novalidate onsubmit="savePond(event)" class="p-6 overflow-y-auto space-y-4 text-xs">
         <input type="hidden" id="pondId" value="">
 
         <div id="pondDraftNotice" class="hidden p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs flex items-center justify-between shadow-sm">
@@ -552,10 +552,10 @@
         <!-- 1. General Farmer Selection (แสดงเฉพาะเมื่อกด + เพิ่มพิกัดบ่อใหม่ทั่วไป) -->
         <div id="pondFarmerSelectSection">
           <label class="block font-semibold text-slate-700 mb-1">
-            เกษตรกรเจ้าของบ่อ <span class="text-rose-500">*</span>
+            เกษตรกรเจ้าของบ่อ <span class="text-slate-400 font-normal text-[11px]">(เว้นว่างได้)</span>
           </label>
           <div class="flex gap-2">
-            <select id="pondFarmerId" onchange="handlePondFarmerChange(this.value)" required class="flex-1 p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500 bg-white font-medium text-slate-800">
+            <select id="pondFarmerId" onchange="handlePondFarmerChange(this.value)" class="flex-1 p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500 bg-white font-medium text-slate-800">
               <option value="">-- กรุณาเลือกเกษตรกร --</option>
             </select>
             <button type="button" onclick="checkAdminThenOpenFarmer()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-lg text-slate-700 font-medium whitespace-nowrap">
@@ -681,14 +681,14 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-semibold text-slate-700 mb-1">
-              ชื่อบ่อ / รหัสแปลง <span class="text-rose-500">*</span>
+              ชื่อบ่อ / รหัสแปลง
             </label>
-            <input type="text" id="pondName" required placeholder="เช่น บ่อที่ 1 - ปลานิลแปลงใหญ่" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500">
+            <input type="text" id="pondName" placeholder="เช่น บ่อที่ 1 - ปลานิลแปลงใหญ่ (เว้นว่างได้)" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500">
           </div>
 
           <div>
             <label class="block font-semibold text-slate-700 mb-1">
-              ชนิดสัตว์น้ำ / ชนิดปลา <span class="text-rose-500">*</span>
+              ชนิดสัตว์น้ำ / ชนิดปลา
             </label>
             <select id="pondSpeciesSelect" onchange="handlePondSpeciesSelectChange(this.value)" class="w-full p-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500 bg-white font-medium text-slate-800">
               <option value="ปลานิล">ปลานิล</option>
@@ -746,12 +746,12 @@
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-slate-600 mb-0.5">ละติจูด (Latitude) <span class="text-rose-500">*</span></label>
-              <input type="number" step="any" id="pondLat" required placeholder="เช่น 18.1654" class="w-full p-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500 font-mono">
+              <label class="block text-slate-600 mb-0.5">ละติจูด (Latitude)</label>
+              <input type="number" step="any" id="pondLat" placeholder="เช่น 18.1654 (เว้นว่างได้)" class="w-full p-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500 font-mono">
             </div>
             <div>
-              <label class="block text-slate-600 mb-0.5">ลองจิจูด (Longitude) <span class="text-rose-500">*</span></label>
-              <input type="number" step="any" id="pondLng" required placeholder="เช่น 97.9348" class="w-full p-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500 font-mono">
+              <label class="block text-slate-600 mb-0.5">ลองจิจูด (Longitude)</label>
+              <input type="number" step="any" id="pondLng" placeholder="เช่น 97.9348 (เว้นว่างได้)" class="w-full p-2 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-marine-500 font-mono">
             </div>
           </div>
           <div class="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-1">
@@ -769,7 +769,7 @@
             </label>
             <div class="flex items-center gap-1.5 shrink-0">
               <label for="pondType" class="text-slate-600 font-semibold text-xs whitespace-nowrap flex items-center gap-1">
-                <i class="fa-solid fa-layer-group text-marine-600"></i> ประเภทบ่อ <span class="text-rose-500">*</span>:
+                <i class="fa-solid fa-layer-group text-marine-600"></i> ประเภทบ่อ:
               </label>
               <select id="pondType" class="p-1 px-2.5 border border-slate-300 rounded-lg bg-white font-bold text-slate-800 focus:ring-2 focus:ring-marine-500 text-xs shadow-sm">
                 <option value="บ่อดิน">บ่อดิน</option>
@@ -915,7 +915,7 @@
             </button>
           </div>
 
-          <form id="farmerForm" onsubmit="saveFarmer(event)" class="space-y-3">
+          <form id="farmerForm" novalidate onsubmit="saveFarmer(event)" class="space-y-3">
             <input type="hidden" id="farmerId" value="">
 
             <div id="farmerDraftNotice" class="hidden p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-amber-800 text-xs flex items-center justify-between shadow-sm">
@@ -925,8 +925,8 @@
 
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <label class="block font-semibold text-slate-700 mb-1">ชื่อ - นามสกุล <span class="text-rose-500">*</span></label>
-                <input type="text" id="farmerName" required placeholder="เช่น นายสมศักดิ์ วารีทอง" class="w-full p-2 border border-slate-300 rounded-lg bg-white">
+                <label class="block font-semibold text-slate-700 mb-1">ชื่อ - นามสกุล</label>
+                <input type="text" id="farmerName" placeholder="เช่น นายสมศักดิ์ วารีทอง (เว้นว่างได้)" class="w-full p-2 border border-slate-300 rounded-lg bg-white">
               </div>
               <div>
                 <div class="flex items-center justify-between mb-1">
@@ -941,8 +941,8 @@
                 </div>
               </div>
               <div>
-                <label class="block font-semibold text-slate-700 mb-1">เบอร์โทรศัพท์ <span class="text-rose-500">*</span></label>
-                <input type="text" id="farmerPhone" required maxlength="12" oninput="handlePhoneInput(this)" placeholder="เช่น 08-1234-5678" class="w-full p-2 border border-slate-300 rounded-lg bg-white font-mono">
+                <label class="block font-semibold text-slate-700 mb-1">เบอร์โทรศัพท์</label>
+                <input type="text" id="farmerPhone" maxlength="12" oninput="handlePhoneInput(this)" placeholder="เช่น 08-1234-5678 (เว้นว่างได้)" class="w-full p-2 border border-slate-300 rounded-lg bg-white font-mono">
               </div>
             </div>
 
@@ -991,7 +991,7 @@
                 </select>
               </div>
               <div>
-                <label class="block font-semibold text-slate-700 mb-1">จังหวัด <span class="text-rose-500">*</span></label>
+                <label class="block font-semibold text-slate-700 mb-1">จังหวัด</label>
                 <select id="farmerProvince" onchange="onFarmerProvinceSelectChange('farmer')" class="w-full p-2 border border-slate-300 rounded-lg bg-white font-medium">
                   <option value="แม่ฮ่องสอน" selected>แม่ฮ่องสอน</option>
                   <option value="สุพรรณบุรี">สุพรรณบุรี</option>
