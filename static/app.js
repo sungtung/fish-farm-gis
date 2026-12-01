@@ -422,8 +422,8 @@ function checkAdminThenOpenFarmer() {
 }
 
 function openAddFarmerDirectly() {
-  openFarmerModal();
-  showAddFarmerForm();
+  openPondModal();
+  switchToInlineNewFarmerMode();
 }
 // =========================================================================
 
@@ -2265,17 +2265,47 @@ function handlePondSpeciesOtherInput(val) {
   }
 }
 
-// 6. Pond Modal & CRUD
+// 6. Pond Modal & CRUD (Unified Farmer + Multi-Pond + GPS Form)
+let isCreatingNewFarmerInPondModal = false;
+
+function switchToInlineNewFarmerMode() {
+  isCreatingNewFarmerInPondModal = true;
+  document.getElementById('pondId').value = '';
+  if (document.getElementById('pondFarmerId')) document.getElementById('pondFarmerId').value = '';
+  const selectSection = document.getElementById('pondFarmerSelectSection');
+  const lockedSection = document.getElementById('pondFarmerEditLockedSection');
+  const newBanner = document.getElementById('pondNewFarmerModeBanner');
+  if (selectSection) selectSection.classList.add('hidden');
+  if (lockedSection) lockedSection.classList.add('hidden');
+  if (newBanner) newBanner.classList.remove('hidden');
+
+  document.getElementById('pondModalTitle').textContent = `เพิ่มเกษตรกรรายใหม่ & พิกัดบ่อ (จ.${activeProvince || 'แม่ฮ่องสอน'})`;
+  handlePondFarmerChange('');
+  const nameInput = document.getElementById('pondFarmerName');
+  if (nameInput) nameInput.focus();
+}
+
+function switchBackToExistingFarmerMode() {
+  isCreatingNewFarmerInPondModal = false;
+  const selectSection = document.getElementById('pondFarmerSelectSection');
+  const newBanner = document.getElementById('pondNewFarmerModeBanner');
+  if (selectSection) selectSection.classList.remove('hidden');
+  if (newBanner) newBanner.classList.add('hidden');
+  document.getElementById('pondModalTitle').textContent = `เพิ่มพิกัดและข้อมูลบ่อเลี้ยงปลา (จ.${activeProvince || 'ทั่วไป'})`;
+}
+
 function handlePondFarmerChange(farmerId) {
   const fId = parseInt(farmerId);
   const f = allFarmers.find(item => item.id === fId);
   const badge = document.getElementById('pondFarmerProfileBadge');
+  const nameInput = document.getElementById('pondFarmerName');
   const citizenInput = document.getElementById('pondFarmerCitizenId');
   const phoneInput = document.getElementById('pondFarmerPhone');
   const addressInput = document.getElementById('pondFarmerAddress');
 
   if (f) {
     if (badge) badge.textContent = `รหัส #${f.id}: ${f.name}`;
+    if (nameInput) nameInput.value = f.name || '';
     if (citizenInput) {
       citizenInput.value = formatCitizenId(f.citizen_id || '');
       handleCitizenIdInput(citizenInput);
@@ -2287,6 +2317,7 @@ function handlePondFarmerChange(farmerId) {
     updatePondFarmerAgeDisplay();
   } else {
     if (badge) badge.textContent = '';
+    if (nameInput) nameInput.value = '';
     if (citizenInput) {
       citizenInput.value = '';
       handleCitizenIdInput(citizenInput);
@@ -2308,15 +2339,18 @@ function updatePondFarmerAgeDisplay() {
 }
 
 function openPondModal() {
+  isCreatingNewFarmerInPondModal = false;
   document.getElementById('pondForm').reset();
   document.getElementById('pondId').value = '';
   document.getElementById('pondModalTitle').textContent = `เพิ่มพิกัดและข้อมูลบ่อเลี้ยงปลา (จ.${activeProvince || 'ทั่วไป'})`;
   
-  // Show general farmer selection, hide locked section
+  // Show general farmer selection, hide locked & new-farmer banner
   const selectSection = document.getElementById('pondFarmerSelectSection');
   const lockedSection = document.getElementById('pondFarmerEditLockedSection');
+  const newBanner = document.getElementById('pondNewFarmerModeBanner');
   if (selectSection) selectSection.classList.remove('hidden');
   if (lockedSection) lockedSection.classList.add('hidden');
+  if (newBanner) newBanner.classList.add('hidden');
 
   if (document.getElementById('pondDepth')) document.getElementById('pondDepth').value = '1.5';
   if (document.getElementById('pondType')) document.getElementById('pondType').value = 'บ่อดิน';
@@ -2408,6 +2442,7 @@ function editPond(pondId) {
   const p = allPonds.find(item => item.id === pondId);
   if (!p) return;
 
+  isCreatingNewFarmerInPondModal = false;
   document.getElementById('pondId').value = p.id;
   document.getElementById('pondModalTitle').textContent = `แก้ไขข้อมูลบ่อ: ${p.name}`;
   document.getElementById('pondFarmerId').value = p.farmer_id;
@@ -2415,8 +2450,10 @@ function editPond(pondId) {
   // LOCK TO THIS FARMER: Never show other farmers' names when editing this farmer's pond!
   const selectSection = document.getElementById('pondFarmerSelectSection');
   const lockedSection = document.getElementById('pondFarmerEditLockedSection');
+  const newBanner = document.getElementById('pondNewFarmerModeBanner');
   if (selectSection) selectSection.classList.add('hidden');
   if (lockedSection) lockedSection.classList.remove('hidden');
+  if (newBanner) newBanner.classList.add('hidden');
 
   document.getElementById('pondLockedFarmerName').textContent = p.farmer_name;
   document.getElementById('pondLockedFarmerIdBadge').textContent = `#${p.farmer_id}`;
@@ -2532,30 +2569,22 @@ function editFarmerFromPondModal() {
 async function savePond(e) {
   e.preventDefault();
   const pondId = document.getElementById('pondId').value;
-  const formData = new FormData();
 
-  const selectedFarmerId = document.getElementById('pondFarmerId').value || '';
+  let selectedFarmerId = document.getElementById('pondFarmerId').value || '';
+  const fName = (document.getElementById('pondFarmerName') ? document.getElementById('pondFarmerName').value.trim() : '');
+  const fCitizen = (document.getElementById('pondFarmerCitizenId') ? document.getElementById('pondFarmerCitizenId').value.trim() : '');
+  const fPhone = (document.getElementById('pondFarmerPhone') ? document.getElementById('pondFarmerPhone').value.trim() : '');
+  const fBirth = (document.getElementById('pondFarmerBirthDate') ? document.getElementById('pondFarmerBirthDate').value.trim() : '');
+  const fAddress = (document.getElementById('pondFarmerAddress') ? document.getElementById('pondFarmerAddress').value.trim() : '');
+  const fDistrict = (document.getElementById('pondFarmerDistrict') ? document.getElementById('pondFarmerDistrict').value.trim() : '');
+  const fSubdist = (document.getElementById('pondFarmerSubdistrict') ? document.getElementById('pondFarmerSubdistrict').value.trim() : '');
+
+  const rawPondName = (document.getElementById('pondName').value || '').trim();
   const speciesVal = (document.getElementById('pondSpecies').value || '').trim() || 'ไม่ระบุ';
-  const pondNameVal = (document.getElementById('pondName').value || '').trim() || `บ่อเลี้ยงปลา (${speciesVal})`;
+  const pondNameVal = rawPondName || `บ่อเลี้ยงปลา (${speciesVal})`;
   const latVal = (document.getElementById('pondLat').value || '').trim();
   const lngVal = (document.getElementById('pondLng').value || '').trim();
-
-  formData.append('farmer_id', selectedFarmerId);
-  formData.append('name', pondNameVal);
-  formData.append('fish_species', speciesVal);
-  formData.append('latitude', latVal);
-  formData.append('longitude', lngVal);
-  formData.append('area_rai', document.getElementById('pondRai').value || 0);
-  formData.append('area_ngan', document.getElementById('pondNgan').value || 0);
-  formData.append('area_sqwa', document.getElementById('pondSqwa').value || 0);
-  formData.append('pond_type', document.getElementById('pondType') ? document.getElementById('pondType').value : 'บ่อดิน');
-  formData.append('depth_meters', document.getElementById('pondDepth').value || 1.5);
-  formData.append('stock_count', document.getElementById('pondStockCount').value || 0);
-  formData.append('stock_date', document.getElementById('pondStockDate').value || '');
-  formData.append('harvest_date', document.getElementById('pondHarvestDate').value || '');
-  formData.append('water_source', document.getElementById('pondWaterSource').value || '');
-  formData.append('status', document.getElementById('pondStatus').value || 'กำลังเลี้ยง');
-  formData.append('notes', document.getElementById('pondNotes').value || '');
+  const hasPondInputs = Boolean(rawPondName || latVal || lngVal);
 
   const submitBtn = document.querySelector('#pondForm button[type="submit"]');
   let origBtnHtml = '';
@@ -2566,65 +2595,110 @@ async function savePond(e) {
   }
 
   try {
-    const url = pondId ? `/api/ponds/${pondId}` : '/api/ponds';
-    const method = pondId ? 'PUT' : 'POST';
+    let targetFarmerId = selectedFarmerId;
+    let savedMessage = '✅ บันทึกข้อมูลและพิกัดบ่อเลี้ยงปลาเรียบร้อยแล้ว!';
 
-    const res = await fetch(url, {
-      method: method,
-      headers: getAdminHeaders(),
-      body: formData
-    });
+    // 1. Handle Inline New Farmer Creation OR Existing Farmer Profile Sync
+    if (isCreatingNewFarmerInPondModal) {
+      const fData = new FormData();
+      fData.append('name', fName || 'ไม่ระบุชื่อเกษตรกร');
+      fData.append('citizen_id', fCitizen);
+      fData.append('phone', fPhone);
+      fData.append('birth_date', fBirth);
+      fData.append('address', fAddress);
+      fData.append('subdistrict', fSubdist);
+      fData.append('district', fDistrict);
+      fData.append('province', activeProvince || 'แม่ฮ่องสอน');
+      fData.append('notes', '');
 
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.detail || 'เกิดข้อผิดพลาดในการบันทึกบ่อปลา');
-
-    // Auto-update farmer profile if modified directly in pond modal (allows clearing fields too)
-    const currentFarmer = allFarmers.find(f => f.id == selectedFarmerId);
-    if (selectedFarmerId && currentFarmer) {
-      const fCitizen = (document.getElementById('pondFarmerCitizenId') ? document.getElementById('pondFarmerCitizenId').value.trim() : '');
-      const fPhone = (document.getElementById('pondFarmerPhone') ? document.getElementById('pondFarmerPhone').value.trim() : '');
-      const fBirth = (document.getElementById('pondFarmerBirthDate') ? document.getElementById('pondFarmerBirthDate').value.trim() : '');
-      const fAddress = (document.getElementById('pondFarmerAddress') ? document.getElementById('pondFarmerAddress').value.trim() : '');
-      const fDistrict = (document.getElementById('pondFarmerDistrict') ? document.getElementById('pondFarmerDistrict').value.trim() : '');
-      const fSubdist = (document.getElementById('pondFarmerSubdistrict') ? document.getElementById('pondFarmerSubdistrict').value.trim() : '');
-
-      if (fCitizen !== formatCitizenId(currentFarmer.citizen_id || '') ||
+      const fRes = await fetch('/api/farmers', {
+        method: 'POST',
+        headers: getAdminHeaders(),
+        body: fData
+      });
+      const fResult = await fRes.json();
+      if (!fRes.ok) throw new Error(fResult.detail || 'เกิดข้อผิดพลาดในการบันทึกข้อมูลเกษตรกร');
+      targetFarmerId = fResult.id;
+      savedMessage = `✅ บันทึกข้อมูลเกษตรกร "${fResult.name}" เรียบร้อยแล้ว!`;
+    } else if (selectedFarmerId) {
+      const currentFarmer = allFarmers.find(f => f.id == selectedFarmerId);
+      if (currentFarmer && (
+          (fName && fName !== (currentFarmer.name || '')) ||
+          fCitizen !== formatCitizenId(currentFarmer.citizen_id || '') ||
           fPhone !== formatPhoneNumber(currentFarmer.phone || '') ||
           fBirth !== (currentFarmer.birth_date || '') ||
           fAddress !== (currentFarmer.address || '') ||
           fDistrict !== (currentFarmer.district || '') ||
-          fSubdist !== (currentFarmer.subdistrict || '')) {
-        try {
-          const fData = new FormData();
-          fData.append('name', currentFarmer.name);
-          fData.append('citizen_id', fCitizen);
-          fData.append('phone', fPhone);
-          fData.append('birth_date', fBirth);
-          fData.append('address', fAddress);
-          fData.append('subdistrict', fSubdist);
-          fData.append('district', fDistrict);
-          fData.append('province', currentFarmer.province || activeProvince || 'แม่ฮ่องสอน');
-          fData.append('notes', currentFarmer.notes || '');
+          fSubdist !== (currentFarmer.subdistrict || '')
+      )) {
+        const fData = new FormData();
+        fData.append('name', fName || currentFarmer.name);
+        fData.append('citizen_id', fCitizen);
+        fData.append('phone', fPhone);
+        fData.append('birth_date', fBirth);
+        fData.append('address', fAddress);
+        fData.append('subdistrict', fSubdist);
+        fData.append('district', fDistrict);
+        fData.append('province', currentFarmer.province || activeProvince || 'แม่ฮ่องสอน');
+        fData.append('notes', currentFarmer.notes || '');
 
-          await fetch(`/api/farmers/${selectedFarmerId}`, {
-            method: 'PUT',
-            headers: getAdminHeaders(),
-            body: fData
-          });
-        } catch (syncErr) {
-          console.warn('Auto-sync farmer from pond modal notice:', syncErr);
+        const fRes = await fetch(`/api/farmers/${selectedFarmerId}`, {
+          method: 'PUT',
+          headers: getAdminHeaders(),
+          body: fData
+        });
+        if (!fRes.ok) {
+          const fErr = await fRes.json().catch(() => ({}));
+          throw new Error(fErr.detail || 'เกิดข้อผิดพลาดในการอัปเดตประวัติเกษตรกร');
         }
+        savedMessage = '✅ บันทึกข้อมูลเกษตรกรเรียบร้อยแล้ว!';
       }
     }
 
+    // 2. Save Pond ONLY if editing an existing pond, OR user filled pond/GPS fields, OR clicked "+ บันทึก & เพิ่มบ่อ/พิกัดอื่น"
+    const shouldSavePond = Boolean(pondId || hasPondInputs || window._addAnotherPondForSameFarmer || !targetFarmerId);
+    if (shouldSavePond) {
+      const formData = new FormData();
+      formData.append('farmer_id', targetFarmerId || '');
+      formData.append('name', pondNameVal);
+      formData.append('fish_species', speciesVal);
+      formData.append('latitude', latVal);
+      formData.append('longitude', lngVal);
+      formData.append('area_rai', document.getElementById('pondRai').value || 0);
+      formData.append('area_ngan', document.getElementById('pondNgan').value || 0);
+      formData.append('area_sqwa', document.getElementById('pondSqwa').value || 0);
+      formData.append('pond_type', document.getElementById('pondType') ? document.getElementById('pondType').value : 'บ่อดิน');
+      formData.append('depth_meters', document.getElementById('pondDepth').value || 1.5);
+      formData.append('stock_count', document.getElementById('pondStockCount').value || 0);
+      formData.append('stock_date', document.getElementById('pondStockDate').value || '');
+      formData.append('harvest_date', document.getElementById('pondHarvestDate').value || '');
+      formData.append('water_source', document.getElementById('pondWaterSource').value || '');
+      formData.append('status', document.getElementById('pondStatus').value || 'กำลังเลี้ยง');
+      formData.append('notes', document.getElementById('pondNotes').value || '');
+
+      const url = pondId ? `/api/ponds/${pondId}` : '/api/ponds';
+      const method = pondId ? 'PUT' : 'POST';
+
+      const res = await fetch(url, {
+        method: method,
+        headers: getAdminHeaders(),
+        body: formData
+      });
+
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.detail || 'เกิดข้อผิดพลาดในการบันทึกบ่อปลา');
+      targetFarmerId = result.farmer_id || targetFarmerId;
+      savedMessage = '✅ บันทึกข้อมูลเกษตรกรและพิกัดบ่อเลี้ยงปลาเรียบร้อยแล้ว!';
+    }
+
+    isCreatingNewFarmerInPondModal = false;
     clearPondDraft();
     if (tempPickMarker) map.removeLayer(tempPickMarker);
     await Promise.all([loadPonds(), loadFarmers(), loadStats()]);
 
     if (window._addAnotherPondForSameFarmer) {
       window._addAnotherPondForSameFarmer = false;
-      const targetFarmerId = result.farmer_id || selectedFarmerId;
-      showToast('✅ บันทึกบ่อนี้เรียบร้อย! กรอกบ่อ/พิกัดถัดไปของเกษตรกรคนนี้ได้เลย', 'success');
+      showToast('✅ บันทึกเรียบร้อย! กรอกบ่อ/พิกัดถัดไปของเกษตรกรคนนี้ได้เลย', 'success');
       if (targetFarmerId) {
         openPondModalForFarmer(targetFarmerId);
       } else {
@@ -2634,7 +2708,7 @@ async function savePond(e) {
     }
 
     closePondModal();
-    showToast('✅ บันทึกข้อมูลและพิกัดบ่อเลี้ยงปลาเรียบร้อยแล้ว!', 'success');
+    showToast(savedMessage, 'success');
   } catch (err) {
     window._addAnotherPondForSameFarmer = false;
     alert('ข้อผิดพลาด: ' + err.message);
@@ -3244,32 +3318,15 @@ function editFarmer(farmerId) {
   const f = allFarmers.find(item => item.id === farmerId);
   if (!f) return;
 
-  const wrapper = document.getElementById('farmerFormWrapper');
-  if (wrapper) {
-    wrapper.classList.remove('hidden');
-    wrapper.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  // Open unified farmer + pond + GPS modal so user can edit personal info AND coordinates in ONE place
+  closeFarmerModal();
+  const farmerPonds = allPonds.filter(p => p.farmer_id === farmerId);
+  if (farmerPonds.length > 0) {
+    editPond(farmerPonds[0].id);
+  } else {
+    openPondModalForFarmer(farmerId);
+    document.getElementById('pondName').value = '';
   }
-
-  document.getElementById('farmerId').value = f.id;
-  document.getElementById('farmerName').value = f.name;
-  const citInput = document.getElementById('farmerCitizenId');
-  if (citInput) {
-    citInput.value = formatCitizenId(f.citizen_id || '');
-    handleCitizenIdInput(citInput);
-  }
-  document.getElementById('farmerPhone').value = formatPhoneNumber(f.phone || '');
-  setThaiBirthDate('farmer', f.birth_date || '');
-  document.getElementById('farmerAddress').value = f.address || '';
-  const prov = f.province || activeProvince || 'แม่ฮ่องสอน';
-  const provEl = document.getElementById('farmerProvince');
-  if (provEl) provEl.value = prov;
-  populateDistrictSelect('farmer', f.district || '', f.subdistrict || '', prov);
-  document.getElementById('farmerNotes').value = f.notes || '';
-
-  document.getElementById('farmerFormTitle').innerHTML = `<i class="fa-solid fa-user-pen text-sky-600"></i> แก้ไขข้อมูลเกษตรกร: ${f.name}`;
-  renderFarmerExistingPonds(f.id);
-  const nameInp = document.getElementById('farmerName');
-  if (nameInp) nameInp.focus();
 }
 
 function renderFarmerExistingPonds(farmerId) {

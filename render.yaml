@@ -1,5 +1,5 @@
-# Fish Farm GIS & Tracker Blueprint v2.5.1
-# Toolbar "+ เพิ่มเกษตรกรรายใหม่", multi-pond list inside farmer modal, and save-and-add-another pond button
+# Fish Farm GIS & Tracker Blueprint v2.6
+# Unified Farmer + Multi-Pond + GPS modal workflow
 databases:
   - name: fish-farm-db
     databaseName: fishfarm
@@ -20,4 +20,4 @@ services:
           name: fish-farm-db
           property: connectionString
       - key: APP_VERSION
-        value: "2.5.1"
+        value: "2.6.0"
